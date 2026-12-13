@@ -1,0 +1,1147 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>SweetCapital - Quản lý vốn nhập hàng bánh kẹo</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script>
+tailwind.config = {
+  theme: {
+    extend: {
+      colors: {
+        brand: {
+          50:'#FFF7ED',100:'#FFEDD5',200:'#FED7AA',300:'#FDBA74',400:'#FB923C',
+          500:'#F97316',600:'#EA580C',700:'#C2410C',800:'#9A3412',900:'#7C2D12'
+        },
+        cocoa: {
+          50:'#FAF6F1',100:'#F0E6DA',200:'#E0CCB4',300:'#C9A87E',400:'#B08756',
+          500:'#966C3D',600:'#7B5531',700:'#61412A',800:'#472F1F',900:'#332116',950:'#211510'
+        }
+      },
+      fontFamily: {
+        sans: ['Be Vietnam Pro','system-ui','-apple-system','Segoe UI','Roboto','sans-serif']
+      }
+    }
+  }
+}
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  * { -webkit-tap-highlight-color: transparent; }
+  body { font-family:'Be Vietnam Pro',system-ui,sans-serif; }
+  .no-scrollbar::-webkit-scrollbar { display:none; }
+  .no-scrollbar { -ms-overflow-style:none; scrollbar-width:none; }
+  .fade-in { animation: fadeIn .25s ease; }
+  @keyframes fadeIn { from{opacity:0; transform:translateY(6px);} to{opacity:1; transform:none;} }
+  .pop { animation: pop .2s ease; }
+  @keyframes pop { from{opacity:0; transform:scale(.95);} to{opacity:1; transform:scale(1);} }
+  input,select,textarea { outline:none; }
+  .tabbar { padding-bottom: env(safe-area-inset-bottom); }
+</style>
+  <meta property="og:image" content="https://bolt.new/static/og_default.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:image" content="https://bolt.new/static/og_default.png">
+</head>
+<body class="bg-cocoa-50 text-cocoa-900 min-h-screen">
+
+<div id="app"></div>
+<div id="modalRoot"></div>
+<div id="toastRoot" class="fixed top-4 left-1/2 -translate-x-1/2 z-[100] w-[90%] max-w-sm space-y-2 pointer-events-none"></div>
+
+<script>
+/* ============ HẰNG SỐ & TIỆN ÍCH ============ */
+const DB_KEY = 'sweetcapital_db_v1';
+const ADMIN_EMAIL = 'thucbich444@gmail.com';
+const TELEGRAM_URL = 'https://t.me/lam_22';
+const TELEGRAM_ID = '@lam_22';
+
+const fmt = n => (Number(n)||0).toLocaleString('vi-VN') + 'đ';
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2,8);
+const esc = s => String(s??'').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const dstr = ts => new Date(ts).toLocaleString('vi-VN',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'});
+const get = (sel,root=document) => root.querySelector(sel);
+const getAll = (sel,root=document) => [...root.querySelectorAll(sel)];
+
+function toast(msg, type='ok'){
+  const c = {ok:'bg-emerald-600', err:'bg-red-600', info:'bg-cocoa-800'}[type] || 'bg-cocoa-800';
+  const el = document.createElement('div');
+  el.className = `${c} text-white text-sm font-medium px-4 py-3 rounded-xl shadow-lg pop text-center`;
+  el.textContent = msg;
+  get('#toastRoot').appendChild(el);
+  setTimeout(()=>{ el.style.transition='opacity .3s'; el.style.opacity='0'; setTimeout(()=>el.remove(),300); }, 2400);
+}
+
+function copyText(t, msg='Đã sao chép!'){
+  if(navigator.clipboard){ navigator.clipboard.writeText(t).then(()=>toast(msg)).catch(()=>toast('Không thể sao chép','err')); }
+  else { const i=document.createElement('input'); i.value=t; document.body.appendChild(i); i.select(); document.execCommand('copy'); i.remove(); toast(msg); }
+}
+
+/* ============ DỮ LIỆU ============ */
+const BATCH_IMGS=[
+  'https://images.pexels.com/photos/10323388/pexels-photo-10323388.jpeg?auto=compress&cs=tinysrgb&h=650&w=940',
+  'https://images.pexels.com/photos/4094589/pexels-photo-4094589.jpeg?auto=compress&cs=tinysrgb&h=650&w=940',
+  'https://images.pexels.com/photos/364727/pexels-photo-364727.jpeg?auto=compress&cs=tinysrgb&h=650&w=940',
+  'https://images.pexels.com/photos/30222499/pexels-photo-30222499.jpeg?auto=compress&cs=tinysrgb&h=650&w=940',
+  'https://images.pexels.com/photos/8794102/pexels-photo-8794102.jpeg?auto=compress&cs=tinysrgb&h=650&w=940',
+  'https://images.pexels.com/photos/8794094/pexels-photo-8794094.jpeg?auto=compress&cs=tinysrgb&h=650&w=940',
+  'https://images.pexels.com/photos/10323377/pexels-photo-10323377.jpeg?auto=compress&cs=tinysrgb&h=650&w=940',
+  'https://images.pexels.com/photos/11544450/pexels-photo-11544450.jpeg?auto=compress&cs=tinysrgb&h=650&w=940',
+  'https://images.pexels.com/photos/11251712/pexels-photo-11251712.jpeg?auto=compress&cs=tinysrgb&h=650&w=940',
+  'https://images.pexels.com/photos/15488994/pexels-photo-15488994.jpeg?auto=compress&cs=tinysrgb&h=650&w=940',
+  'https://images.pexels.com/photos/7033662/pexels-photo-7033662.jpeg?auto=compress&cs=tinysrgb&h=650&w=940',
+  'https://images.pexels.com/photos/5469039/pexels-photo-5469039.jpeg?auto=compress&cs=tinysrgb&h=650&w=940'
+];
+const BG_IMG='https://images.pexels.com/photos/11251712/pexels-photo-11251712.jpeg?auto=compress&cs=tinysrgb&h=650&w=940';
+const HERO_IMG='https://images.pexels.com/photos/10888789/pexels-photo-10888789.jpeg?auto=compress&cs=tinysrgb&h=650&w=940';
+
+const TIER_DAILY={150000:5000,300000:10000,500000:20000,1000000:50000,2000000:100000,3000000:200000,5000000:300000,8000000:500000,12000000:800000,15000000:1000000,20000000:1500000,30000000:2500000};
+
+function seedBatches(){ const specs=[
+  ['Lô Kẹo Ngoại Khởi Đầu',150000,'Gói trải nghiệm nhỏ: kẹo gel, kẹo muối hoa mai ngoại nhập tiêu thụ nhanh.'],
+  ['Lô Kẹo Ngoại Cơ Bản',300000,'Kẹo sữa, bánh quy nhập khẩu Hàn Quốc, Nhật Bản bán lẻ.'],
+  ['Lô Bánh Ngoại Nâng Cao',500000,'Bổ sung sô-cô-la, bánh wafer ngoại cho cửa hàng tiện lợi.'],
+  ['Lô Hàng Ngoại Phổ Thông',1000000,'Kết hợp bánh, kẹo, sô-cô-la nhập khẩu cho cửa hàng mini.'],
+  ['Lô Kẹo Ngoại Mở Rộng',2000000,'Đủ hàng kẹo ngoại trưng bày kệ lớn cho cửa hàng chuyên doanh.'],
+  ['Lô Sô-Cô-La Nhập Khẩu',3000000,'Sô-cô-la Âu, Mỹ theo mùa lễ hội, nguồn hàng ổn định quanh năm.'],
+  ['Lô Kẹo Ngoại Cửa Hàng Lớn',5000000,'Hàng ngoại ưu đãi sâu, phù hợp chuỗi cửa hàng nhiều điểm bán.'],
+  ['Lô Nhập Khẩu Nhà Phân Phối',8000000,'Mức vốn lớn với chính sách tốt nhất cho nhà phân phối hàng ngoại khu vực.'],
+  ['Lô Kẹo Nhật Cao Cấp',12000000,'Kẹo Meiji, UHA, Pocky nhập nguyên thùng, biên lợi nhuận cao cho nhà phân phối.'],
+  ['Lô Sô-Cô-La Châu Âu',15000000,'Sô-cô-la Ý, Thụy Sĩ, Đức nhập khẩu chính hãng cho chuỗi siêu thị.'],
+  ['Lô Hàng Ngoại Tổng Hợp',20000000,'Kết hợp đầy đủ bánh, kẹo, sô-cô-la ngoại từ Hàn, Nhật, Âu, Mỹ.'],
+  ['Lô Tổng Đại Lý Nhập Khẩu',30000000,'Mức vốn lớn nhất, nhận giá tổng đại lý cho toàn bộ mặt hàng bánh kẹo ngoại.']
+]; return specs.map((s,i)=>({id:uid(), name:s[0], capital:s[1], daily:TIER_DAILY[s[1]]||10000, days:120, desc:s[2], img:BATCH_IMGS[i%BATCH_IMGS.length], active:true})); }
+
+function accrueInterest(u, silent){
+  let gained=0;
+  (u.joined||[]).forEach(j=>{
+    if(j.status!=='running'||!j.daily) return;
+    const days=j.days||120, accrued=j.accruedDays||0;
+    if(accrued>=days){ j.status='completed'; return; }
+    const elapsed=Math.floor((Date.now()-(j.lastAccrualAt||j.joinedAt||Date.now()))/86400000);
+    if(elapsed<=0) return;
+    const add=Math.min(elapsed, days-accrued);
+    j.accruedDays=accrued+add;
+    j.lastAccrualAt=(j.lastAccrualAt||j.joinedAt||Date.now())+add*86400000;
+    j.status=j.accruedDays>=days?'completed':'running';
+    gained+=add*j.daily;
+  });
+  if(gained>0){
+    u.wallets.withdraw+=gained;
+    saveDb();
+    if(!silent) toast(`Lô hàng cộng lãi ${fmt(gained)} vào Ví Rút Tiền`);
+  }
+}
+
+function seedDb(){
+  const adminId = 'user_admin', partnerId = 'user_partner';
+  const batches = seedBatches();
+  return {
+    users:[
+      {id:adminId, name:'Quản trị viên', email:ADMIN_EMAIL, phone:'033763689', password:'admin@22', role:'admin', wallets:{exp:0, capital:0, withdraw:0}, joined:[]},
+      {id:partnerId, name:'Đối tác mẫu', email:'thanhvien@sweetcap.vn', phone:'0912345678', password:'123456', role:'partner', wallets:{exp:50000, capital:0, withdraw:0},
+        joined:[{batchId:(batches.find(b=>b.capital===300000)||batches[0]).id, capital:300000, daily:10000, days:120, accruedDays:2, lastAccrualAt:Date.now()-86400000*2, joinedAt:Date.now()-86400000*5, status:'running'}]}
+    ],
+    batches,
+    deposits:[], withdrawals:[], notifications:[], rewardCodes:[],
+    bank:{bankId:'MB', accountNo:'0384950298', accountName:'DUONG THI GIANG'},
+    sessionId:null
+  };
+}
+
+let db;
+function migrateV2(){
+  const nb=seedBatches();
+  db.users.forEach(u=>{
+    u.joined=(u.joined||[]).map(j=>{
+      if(j.daily && j.days) return {...j, accruedDays:j.accruedDays||0, lastAccrualAt:j.lastAccrualAt||j.joinedAt||Date.now()};
+      const m=nb.find(b=>b.capital===j.capital);
+      return {...j, batchId:m?m.id:j.batchId, daily:m?m.daily:10000, days:m?m.days:120, accruedDays:0, lastAccrualAt:j.joinedAt||Date.now(), status:j.status==='completed'?'completed':'running'};
+    });
+  });
+  db.batches=nb; db.schemaV2=true;
+}
+
+function migrateV3(){
+  const specs=[
+    ['Lô Kẹo Nhật Cao Cấp',12000000,'Kẹo Meiji, UHA, Pocky nhập nguyên thùng, biên lợi nhuận cao cho nhà phân phối.'],
+    ['Lô Sô-Cô-La Châu Âu',15000000,'Sô-cô-la Ý, Thụy Sĩ, Đức nhập khẩu chính hãng cho chuỗi siêu thị.'],
+    ['Lô Hàng Ngoại Tổng Hợp',20000000,'Kết hợp đầy đủ bánh, kẹo, sô-cô-la ngoại từ Hàn, Nhật, Âu, Mỹ.'],
+    ['Lô Tổng Đại Lý Nhập Khẩu',30000000,'Mức vốn lớn nhất, nhận giá tổng đại lý cho toàn bộ mặt hàng bánh kẹo ngoại.']
+  ];
+  db.users.forEach(u=>{
+    u.joined=(u.joined||[]).map(j=>{
+      if(j.daily && j.days) return j;
+      const m=db.batches.find(b=>b.capital===j.capital);
+      return {...j, batchId:m?m.id:j.batchId, daily:m?m.daily:10000, days:m?m.days:120, accruedDays:j.accruedDays||0, lastAccrualAt:j.lastAccrualAt||j.joinedAt||Date.now(), status:j.status==='completed'?'completed':'running'};
+    });
+  });
+  specs.forEach(s=>{
+    if(!db.batches.some(b=>b.capital===s[1]))
+      db.batches.push({id:uid(), name:s[0], capital:s[1], daily:10000, days:120, desc:s[2], img:BATCH_IMGS[db.batches.length%BATCH_IMGS.length], active:true});
+  });
+  db.batches.forEach((b,i)=>{ b.img=BATCH_IMGS[i%BATCH_IMGS.length]; });
+  db.schemaV3=true;
+}
+
+function migrateV4(){
+  db.batches.forEach(b=>{ if(TIER_DAILY[b.capital]) b.daily=TIER_DAILY[b.capital]; });
+  db.users.forEach(u=>{
+    (u.joined||[]).forEach(j=>{
+      const r=TIER_DAILY[j.capital];
+      if(r && (!j.daily || j.daily===10000)) j.daily=r;
+    });
+  });
+  db.schemaV4=true;
+}
+
+function migrateV5(){
+  if(!db.rewardCodes) db.rewardCodes=[];
+  db.users.forEach(u=>{
+    if(!u.checkinHistory) u.checkinHistory=[];
+    if(!u.lastCheckin) u.lastCheckin=null;
+  });
+  db.schemaV5=true;
+}
+
+function loadDb(){
+  try{ const raw = localStorage.getItem(DB_KEY); db = raw ? JSON.parse(raw) : seedDb(); }
+  catch(e){ db = seedDb(); }
+  if(!db.schemaV2) migrateV2();
+  if(!db.schemaV3) migrateV3();
+  if(!db.schemaV4) migrateV4();
+  if(!db.schemaV5) migrateV5();
+  db.users.forEach(u=>{
+    if(!u.refCode) u.refCode='SC'+String(u.id).toUpperCase().slice(-6);
+    if(!u.invited) u.invited=[];
+  });
+  saveDb();
+}
+function saveDb(){ try{ localStorage.setItem(DB_KEY, JSON.stringify(db)); }catch(e){ toast('Bộ nhớ đầy, không lưu được dữ liệu','err'); } }
+
+const me = () => db.users.find(u=>u.id===db.sessionId) || null;
+const isAdmin = () => me() && me().role==='admin';
+const totalAvailable = u => u.wallets.exp + u.wallets.capital;
+
+function vietQrUrl(amount, addInfo, accountName){
+  const b = db.bank;
+  return `https://img.vietqr.io/image/${encodeURIComponent(b.bankId)}-${encodeURIComponent(b.accountNo)}-compact2.png?amount=${amount}&addInfo=${encodeURIComponent(addInfo)}&accountName=${encodeURIComponent(accountName||b.accountName)}`;
+}
+
+function notify(type, title, detail){
+  db.notifications.unshift({id:uid(), type, title, detail, at:Date.now(), read:false});
+  if(db.notifications.length>100) db.notifications.length=100;
+}
+
+/* ============ TRẠNG THÁI GIAO DIỆN ============ */
+let view = { name:'auth', tab:'home', adminTab:'partners' };
+if(db && db.sessionId) {} // khởi tạo sau loadDb
+
+function go(name, extra={}){
+  view = { name, tab: extra.tab || view.tab, adminTab: extra.adminTab || view.adminTab };
+  render();
+  window.scrollTo(0,0);
+}
+
+/* ============ XÁC THỰC ============ */
+function doRegister(e){
+  e.preventDefault();
+  const name=get('#rName').value.trim(), phone=get('#rPhone').value.trim(),
+        email=get('#rEmail').value.trim().toLowerCase(), pass=get('#rPass').value,
+        refCode=get('#rRef').value.trim().toUpperCase();
+  if(!name||!phone||!email||!pass) return toast('Vui lòng nhập đầy đủ thông tin','err');
+  if(!/^0\d{8,10}$/.test(phone)) return toast('Số điện thoại không hợp lệ','err');
+  if(db.users.some(u=>u.email===email)) return toast('Email đã được sử dụng','err');
+  if(db.users.some(u=>u.phone===phone)) return toast('Số điện thoại đã được sử dụng','err');
+  if(pass.length<6) return toast('Mật khẩu tối thiểu 6 ký tự','err');
+  let referrer=null;
+  if(refCode){
+    referrer=db.users.find(x=>x.refCode===refCode && x.role!=='admin');
+    if(!referrer) return toast('Mã giới thiệu không hợp lệ','err');
+  }
+  const u={id:uid(), name, email, phone, password:pass, role:'partner', refCode:'SC'+uid().toUpperCase().slice(-6),
+    wallets:{exp:50000, capital:0, withdraw:0}, invited:[], joined:[]};
+  db.users.push(u);
+  if(referrer){
+    referrer.invited.push({name, at:Date.now()});
+    referrer.wallets.withdraw += 50000;
+  }
+  db.sessionId=u.id;
+  notify('signup','Thành viên mới đăng ký',`${name} - SĐT ${phone}${referrer?` (mời bởi ${referrer.name})`:''}`);
+  saveDb();
+  toast('Chào mừng! Bạn nhận được 50.000đ vốn trải nghiệm.'+(referrer?` (${referrer.name} cũng nhận 50.000đ thưởng giới thiệu)`:''));
+  go('app',{tab:'home'});
+}
+
+function doLogin(e){
+  e.preventDefault();
+  const acc=get('#lAcc').value.trim().toLowerCase(), pass=get('#lPass').value;
+  const u=db.users.find(u=>(u.email===acc||u.phone===acc)&&u.password===pass);
+  if(!u) return toast('Thông tin đăng nhập không đúng','err');
+  db.sessionId=u.id; saveDb();
+  accrueInterest(u);
+  go('app',{tab:'home'});
+}
+
+function logout(){ db.sessionId=null; saveDb(); go('auth'); }
+
+/* ============ ĐIỂM DANH & CODE THƯỞNG ============ */
+const dayKey = ts => new Date(ts).toDateString();
+function checkinStreak(u){
+  const days=new Set((u.checkinHistory||[]).map(d=>dayKey(d)));
+  let streak=0, t=Date.now();
+  if(!days.has(dayKey(t))) t-=86400000;
+  while(days.has(dayKey(t))){ streak++; t-=86400000; }
+  return streak;
+}
+
+function openCheckin(){
+  const u=me();
+  const done=u.lastCheckin===dayKey(Date.now());
+  const streak=checkinStreak(u);
+  openModal(`
+    <h3 class="text-lg font-bold mb-1">Điểm danh mỗi ngày</h3>
+    <p class="text-xs text-cocoa-500 mb-3">Mỗi ngày điểm danh nhận ngẫu nhiên từ <b class="text-emerald-600">500đ</b> đến <b class="text-emerald-600">3.000đ</b> vào Ví Rút Tiền. Điểm danh liên tục để giữ chuỗi ngày!</p>
+    <div class="flex items-center justify-center gap-4 mb-4">
+      <div class="text-center bg-brand-50 rounded-2xl px-5 py-3 border border-brand-200">
+        <p class="text-2xl font-extrabold text-brand-700">${streak}</p>
+        <p class="text-[11px] text-cocoa-500">Chuỗi ngày liên tục</p>
+      </div>
+      <div class="text-center bg-emerald-50 rounded-2xl px-5 py-3 border border-emerald-200">
+        <p class="text-2xl font-extrabold text-emerald-700">${(u.checkinHistory||[]).length}</p>
+        <p class="text-[11px] text-cocoa-500">Tổng ngày điểm danh</p>
+      </div>
+    </div>
+    ${done
+      ? `<p class="text-sm text-center bg-cocoa-50 rounded-xl px-4 py-3 text-cocoa-600">Hôm nay bạn đã điểm danh rồi, quay lại vào ngày mai nhé!</p>`
+      : `<button onclick="doCheckin()" class="w-full py-3.5 rounded-xl font-bold bg-emerald-600 text-white active:scale-95 transition">Điểm danh nhận thưởng ngay</button>`}`);
+}
+
+function doCheckin(){
+  const u=me();
+  if(u.lastCheckin===dayKey(Date.now())) return;
+  const yesterday=dayKey(Date.now()-86400000);
+  u.lastCheckin=dayKey(Date.now());
+  u.checkinHistory.unshift(Date.now());
+  const amount=500+Math.floor(Math.random()*6)*500;
+  u.wallets.withdraw+=amount;
+  saveDb(); closeModal();
+  toast(`Điểm danh thành công! Nhận ${fmt(amount)} vào Ví Rút Tiền.`);
+  render();
+}
+
+function openRedeem(){
+  openModal(`
+    <h3 class="text-lg font-bold mb-1">Nhập code nhận thưởng</h3>
+    <p class="text-xs text-cocoa-500 mb-3">Nhập mã thưởng do quản trị viên cấp để nhận tiền vào Ví Rút Tiền. Mỗi code chỉ dùng được một lần cho mỗi tài khoản.</p>
+    <input id="rcInput" class="w-full border border-cocoa-200 rounded-xl px-4 py-3 mb-3 font-mono font-bold tracking-widest uppercase focus:border-brand-500" placeholder="VD: SWEET100">
+    <button class="w-full py-3 rounded-xl font-bold bg-brand-600 text-white" onclick="redeemCode()">Nhận thưởng</button>`);
+}
+
+function redeemCode(){
+  const u=me();
+  const code=get('#rcInput').value.trim().toUpperCase();
+  if(!code) return toast('Vui lòng nhập mã thưởng','err');
+  const rc=(db.rewardCodes||[]).find(c=>c.code===code);
+  if(!rc) return toast('Mã thưởng không tồn tại','err');
+  if(rc.usedBy.includes(u.id)) return toast('Bạn đã sử dụng mã này rồi','err');
+  if(rc.usedBy.length>=rc.maxUses) return toast('Mã này đã hết lượt sử dụng','err');
+  rc.usedBy.push(u.id); rc.usedCount=(rc.usedCount||0)+1;
+  u.wallets.withdraw+=rc.amount;
+  saveDb(); closeModal();
+  toast(`Chúc mừng! Bạn nhận ${fmt(rc.amount)} từ mã ${rc.code}.`);
+  render();
+}
+
+/* ============ ĐỐI TÁC: LÔ HÀNG ============ */
+function activateBatch(batchId){
+  const u=me(), b=db.batches.find(x=>x.id===batchId);
+  if(!b) return;
+  if(totalAvailable(u) < b.capital) return toast('Số dư chưa đủ để kích hoạt lô này','err');
+  openModal(`
+    <h3 class="text-lg font-bold mb-2">Kích hoạt lô hàng</h3>
+    <p class="text-sm text-cocoa-600 mb-1">${esc(b.name)}</p>
+    <p class="text-sm mb-4">Vốn tham gia: <b class="text-brand-600">${fmt(b.capital)}</b> · Lãi <b class="text-emerald-600">${fmt(b.daily||10000)}/ngày</b> · Kỳ hạn ${b.days||120} ngày (tổng lãi dự kiến ${fmt((b.daily||10000)*(b.days||120))})</p>
+    <p class="text-xs bg-amber-50 border border-amber-200 rounded-lg p-3 mb-4 text-cocoa-700">Hệ thống sẽ trừ <b>Vốn Đã Nạp</b> trước, phần thiếu lấy từ <b>Ví Trải Nghiệm</b>. Xác nhận kích hoạt?</p>
+    <div class="flex gap-2">
+      <button class="flex-1 py-3 rounded-xl font-semibold bg-cocoa-100 text-cocoa-700" onclick="closeModal()">Hủy</button>
+      <button class="flex-1 py-3 rounded-xl font-semibold bg-brand-600 text-white" onclick="confirmActivate('${b.id}')">Kích hoạt</button>
+    </div>`);
+}
+
+function confirmActivate(batchId){
+  const u=me(), b=db.batches.find(x=>x.id===batchId);
+  if(!b || totalAvailable(u)<b.capital) return;
+  const fromCapital=Math.min(u.wallets.capital, b.capital);
+  const fromExp=b.capital-fromCapital;
+  u.wallets.capital-=fromCapital; u.wallets.exp-=fromExp;
+  u.joined.push({batchId:b.id, capital:b.capital, daily:b.daily||10000, days:b.days||120, accruedDays:0, lastAccrualAt:Date.now(), joinedAt:Date.now(), status:'running'});
+  saveDb(); closeModal();
+  toast('Kích hoạt lô hàng thành công!');
+  render();
+}
+
+/* ============ NẠP VỐN ============ */
+let depAmount=0;
+function openDeposit(){
+  const u=me();
+  openModal(`
+    <h3 class="text-lg font-bold mb-1">Nạp vốn</h3>
+    <p class="text-xs text-cocoa-500 mb-3">Tối thiểu 100.000đ · Tối đa 10.000.000đ</p>
+    <label class="block text-sm font-medium mb-1">Số tiền nạp (đ)</label>
+    <input id="depInput" type="number" inputmode="numeric" class="w-full border border-cocoa-200 rounded-xl px-4 py-3 mb-3 focus:border-brand-500" placeholder="VD: 300000">
+    <div class="grid grid-cols-3 gap-2 mb-3">
+      ${[100000,500000,1000000].map(v=>`<button type="button" class="py-2 text-xs font-semibold bg-brand-50 text-brand-700 rounded-lg border border-brand-200" onclick="document.getElementById('depInput').value=${v}">${fmt(v)}</button>`).join('')}
+    </div>
+    <button class="w-full py-3 rounded-xl font-semibold bg-brand-600 text-white mb-4" onclick="showQr()">Tạo mã VietQR</button>
+    <div id="qrArea"></div>`);
+}
+
+function showQr(){
+  const u=me(), v=Number(get('#depInput').value);
+  if(!v || v<100000 || v>10000000) return toast('Số tiền phải từ 100.000đ đến 10.000.000đ','err');
+  depAmount=v;
+  const url=vietQrUrl(v, 'NAP_'+u.phone);
+  get('#qrArea').innerHTML=`
+    <div class="bg-cocoa-50 rounded-xl p-4 border border-cocoa-200 fade-in">
+      <p class="text-xs text-cocoa-600 mb-2">Chủ TK: <b>${esc(db.bank.accountName)}</b> · ${esc(db.bank.bankId)}</p>
+      <div class="bg-white rounded-lg p-2 flex justify-center">
+        <img src="${url}" alt="VietQR" class="w-44 h-44 object-contain" onerror="this.replaceWith(Object.assign(document.createElement('p'),{textContent:'Không tải được mã QR, kiểm tra kết nối mạng.',className:'text-xs text-red-500 p-4'}))">
+      </div>
+      <div class="flex items-center justify-between mt-3 bg-white rounded-lg px-3 py-2 border border-cocoa-200">
+        <span class="font-mono font-bold tracking-wide">${esc(db.bank.accountNo)}</span>
+        <button class="text-xs font-semibold text-brand-600 px-2 py-1" onclick="copyText('${esc(db.bank.accountNo)}','Đã sao chép số tài khoản!')">Sao chép</button>
+      </div>
+      <label class="block text-sm font-medium mt-3 mb-1">Ảnh biên lai chuyển tiền <span class="text-red-500">*</span></label>
+      <input id="depReceipt" type="file" accept="image/*" class="w-full text-xs border border-cocoa-200 rounded-xl p-2 bg-white" onchange="previewReceipt(this)">
+      <img id="receiptPreview" class="hidden mt-2 w-full rounded-lg border border-cocoa-200">
+      <button class="w-full mt-3 py-3 rounded-xl font-semibold bg-emerald-600 text-white" onclick="submitDeposit()">Gửi yêu cầu nạp vốn</button>
+    </div>`;
+}
+
+function previewReceipt(input){
+  const f=input.files[0]; if(!f) return;
+  if(f.size > 2*1024*1024){ toast('Ảnh quá lớn (tối đa 2MB)','err'); input.value=''; return; }
+  const r=new FileReader();
+  r.onload=e=>{ const img=get('#receiptPreview'); img.src=e.target.result; img.classList.remove('hidden'); };
+  r.readAsDataURL(f);
+}
+
+function submitDeposit(){
+  const u=me(), img=get('#receiptPreview');
+  if(!img || !img.src || img.classList.contains('hidden')) return toast('Vui lòng tải lên ảnh biên lai','err');
+  db.deposits.unshift({id:uid(), userId:u.id, amount:depAmount, receipt:img.src, status:'pending', createdAt:Date.now()});
+  notify('deposit','Yêu cầu nạp vốn mới',`${u.name} - SĐT ${u.phone} nạp ${fmt(depAmount)}`);
+  saveDb(); closeModal();
+  toast('Đã gửi yêu cầu, vui lòng chờ quản trị viên duyệt.');
+  render();
+}
+
+/* ============ RÚT TIỀN ============ */
+function openWithdraw(){
+  const u=me();
+  if(u.joined.length < 1) return toast('Bạn phải tham gia ít nhất 1 lô bánh kẹo mới được rút tiền','err');
+  openModal(`
+    <h3 class="text-lg font-bold mb-1">Rút tiền về ngân hàng</h3>
+    <p class="text-xs text-cocoa-500 mb-3">Tối thiểu 25.000đ · Tối đa 10.000.000đ · Ví Rút Tiền: <b class="text-brand-600">${fmt(u.wallets.withdraw)}</b></p>
+    <label class="block text-sm font-medium mb-1">Số tiền rút (đ)</label>
+    <input id="wdAmount" type="number" inputmode="numeric" class="w-full border border-cocoa-200 rounded-xl px-4 py-3 mb-3 focus:border-brand-500" placeholder="VD: 50000">
+    <label class="block text-sm font-medium mb-1">Ngân hàng nhận</label>
+    <input id="wdBank" class="w-full border border-cocoa-200 rounded-xl px-4 py-3 mb-3 focus:border-brand-500" placeholder="VD: MB, Vietcombank...">
+    <label class="block text-sm font-medium mb-1">Số tài khoản</label>
+    <input id="wdAccNo" class="w-full border border-cocoa-200 rounded-xl px-4 py-3 mb-3 focus:border-brand-500" placeholder="Số tài khoản của bạn">
+    <label class="block text-sm font-medium mb-1">Tên chủ tài khoản</label>
+    <input id="wdAccName" class="w-full border border-cocoa-200 rounded-xl px-4 py-3 mb-4 focus:border-brand-500" placeholder="VD: NGUYEN VAN A">
+    <button class="w-full py-3 rounded-xl font-semibold bg-brand-600 text-white" onclick="submitWithdraw()">Tạo lệnh rút tiền</button>`);
+}
+
+function submitWithdraw(){
+  const u=me();
+  const v=Number(get('#wdAmount').value), bank=get('#wdBank').value.trim(), accNo=get('#wdAccNo').value.trim(), accName=get('#wdAccName').value.trim().toUpperCase();
+  if(!v||v<25000||v>10000000) return toast('Số tiền rút từ 25.000đ đến 10.000.000đ','err');
+  if(v>u.wallets.withdraw) return toast('Ví Rút Tiền không đủ số dư','err');
+  if(!bank||!accNo||!accName) return toast('Vui lòng nhập đầy đủ thông tin ngân hàng','err');
+  db.withdrawals.unshift({id:uid(), userId:u.id, amount:v, bank:{bank, accNo, accName}, status:'pending', createdAt:Date.now()});
+  notify('withdraw','Yêu cầu rút tiền mới',`${u.name} - SĐT ${u.phone} rút ${fmt(v)} về ${bank} ${accNo}`);
+  saveDb(); closeModal();
+  toast('Đã tạo lệnh rút tiền, chờ quản trị viên duyệt.');
+  render();
+}
+
+/* ============ QUẢN TRỊ ============ */
+function requireAdmin(){
+  if(!isAdmin()){ toast('Chỉ quản trị viên mới có quyền thực hiện thao tác này','err'); return false; }
+  return true;
+}
+
+function adminAddBatch(e){
+  e.preventDefault();
+  if(!requireAdmin()) return;
+  const name=get('#bName').value.trim(), capital=Number(get('#bCapital').value),
+        daily=Number(get('#bDaily').value)||10000, days=Number(get('#bDays').value)||120, desc=get('#bDesc').value.trim();
+  if(!name||!capital) return toast('Vui lòng nhập tên lô và mức vốn','err');
+  db.batches.push({id:uid(), name, capital, daily, days, desc:desc||'Lô bánh kẹo phân phối nội bộ.', img:BATCH_IMGS[db.batches.length%BATCH_IMGS.length], active:true});
+  saveDb(); toast('Đã thêm lô hàng mới.'); render();
+}
+
+function adminDeleteBatch(id){
+  if(!requireAdmin()) return;
+  openModal(`<h3 class="text-lg font-bold mb-3">Xóa lô hàng?</h3>
+    <p class="text-sm text-cocoa-600 mb-4">Lô hàng sẽ bị xóa khỏi danh sách. Đối tác đang tham gia lô này không bị ảnh hưởng.</p>
+    <div class="flex gap-2">
+      <button class="flex-1 py-3 rounded-xl font-semibold bg-cocoa-100" onclick="closeModal()">Hủy</button>
+      <button class="flex-1 py-3 rounded-xl font-semibold bg-red-600 text-white" onclick="db.batches=db.batches.filter(b=>b.id!=='${id}');saveDb();closeModal();toast('Đã xóa lô hàng.');render();">Xóa</button>
+    </div>`);
+}
+
+function adminSaveBank(e){
+  e.preventDefault();
+  if(!requireAdmin()) return;
+  db.bank.bankId=get('#bankId').value.trim().toUpperCase();
+  db.bank.accountNo=get('#bankNo').value.trim();
+  db.bank.accountName=get('#bankName').value.trim().toUpperCase();
+  saveDb(); toast('Đã lưu tài khoản ngân hàng nhận vốn.'); render();
+}
+
+function adminApproveDeposit(id, ok){
+  if(!requireAdmin()) return;
+  const d=db.deposits.find(x=>x.id===id); if(!d||d.status!=='pending') return;
+  d.status = ok?'approved':'rejected';
+  if(ok){ const u=db.users.find(x=>x.id===d.userId); if(u) u.wallets.capital += d.amount; }
+  saveDb(); toast(ok?'Đã duyệt nạp vốn, cộng vào Ví Vốn Đã Nạp.':'Đã từ chối yêu cầu nạp vốn.');
+  render();
+}
+
+function adminAddRevenue(e){
+  e.preventDefault();
+  if(!requireAdmin()) return;
+  const userId=get('#revUser').value, amount=Number(get('#revAmount').value), note=get('#revNote').value.trim();
+  const u=db.users.find(x=>x.id===userId);
+  if(!u) return toast('Chọn đối tác','err');
+  if(!amount||amount<=0) return toast('Nhập số doanh thu hợp lệ','err');
+  u.wallets.withdraw += amount;
+  saveDb(); toast(`Đã cộng ${fmt(amount)} vào Ví Rút Tiền của ${u.name}.`);
+  if(note) u.lastRevenueNote = note;
+  render();
+}
+
+function adminApproveWithdraw(id){
+  if(!requireAdmin()) return;
+  const w=db.withdrawals.find(x=>x.id===id); if(!w||w.status!=='pending') return;
+  const u=db.users.find(x=>x.id===w.userId);
+  if(!u || u.wallets.withdraw < w.amount) return toast('Đối tác không đủ số dư Ví Rút Tiền','err');
+  openModal(`
+    <h3 class="text-lg font-bold mb-2">Duyệt lệnh rút tiền</h3>
+    <div class="text-sm space-y-1 mb-3">
+      <p>Đối tác: <b>${esc(u.name)}</b> (${esc(u.phone)})</p>
+      <p>Số tiền: <b class="text-brand-600">${fmt(w.amount)}</b></p>
+      <p>Ngân hàng: <b>${esc(w.bank.bank)}</b> · STK: <b>${esc(w.bank.accNo)}</b></p>
+      <p>Chủ TK: <b>${esc(w.bank.accName)}</b></p>
+    </div>
+    <p class="text-xs text-cocoa-600 mb-2">Quét mã VietQR dưới đây để chuyển tiền cho đối tác:</p>
+    <div class="bg-white rounded-lg p-2 flex justify-center border border-cocoa-200 mb-3">
+      <img src="${vietQrUrl(w.amount, 'RUT_'+u.phone, w.bank.accName)}" alt="VietQR rút tiền" class="w-44 h-44 object-contain">
+    </div>
+    <button class="w-full py-3 rounded-xl font-semibold bg-emerald-600 text-white mb-2" onclick="doApproveWithdraw('${w.id}')">Tôi đã chuyển tiền - Duyệt lệnh</button>
+    <button class="w-full py-3 rounded-xl font-semibold bg-cocoa-100 text-cocoa-700" onclick="closeModal()">Đóng</button>`);
+}
+
+function doApproveWithdraw(id){
+  if(!requireAdmin()) return;
+  const w=db.withdrawals.find(x=>x.id===id); if(!w) return;
+  const u=db.users.find(x=>x.id===w.userId);
+  if(!u || u.wallets.withdraw < w.amount) return toast('Đối tác không đủ số dư','err');
+  u.wallets.withdraw -= w.amount; w.status='approved'; w.approvedAt=Date.now();
+  saveDb(); closeModal(); toast('Đã duyệt lệnh rút tiền.'); render();
+}
+
+/* ============ MODAL ============ */
+function openModal(html){
+  get('#modalRoot').innerHTML=`
+    <div class="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 p-0 sm:p-4" onclick="if(event.target===this)closeModal()">
+      <div class="bg-white w-full sm:max-w-md rounded-t-2xl sm:rounded-2xl p-5 max-h-[92vh] overflow-y-auto pop">${html}</div>
+    </div>`;
+}
+function closeModal(){ get('#modalRoot').innerHTML=''; }
+
+/* ============ RENDER: AUTH ============ */
+function renderAuth(){
+  get('#app').innerHTML=`
+  <div class="min-h-screen flex flex-col items-center justify-center px-6 py-10 relative overflow-hidden">
+    <div class="absolute inset-0 bg-cover bg-center" style="background-image:url('${BG_IMG}')"></div>
+    <div class="absolute inset-0 bg-cocoa-900/85"></div>
+    <div class="w-full max-w-sm relative z-10">
+      <div class="text-center mb-8">
+        <div class="w-16 h-16 mx-auto rounded-2xl bg-brand-500 flex items-center justify-center shadow-lg shadow-brand-900/40 mb-4">
+          <svg class="w-9 h-9 text-white" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 7h16M4 7l2 12a2 2 0 002 2h8a2 2 0 002-2l2-12M9 7V5a3 3 0 016 0v2M8 12h8M8 16h5"/></svg>
+        </div>
+        <h1 class="text-3xl font-extrabold text-white">SweetCapital</h1>
+        <p class="text-brand-200 text-sm mt-1">Quản lý chung vốn nhập hàng & phân phối bánh kẹo</p>
+      </div>
+      <div class="bg-white rounded-2xl shadow-2xl p-6">
+        <div class="flex mb-6 bg-cocoa-100 rounded-xl p-1">
+          <button id="tabLogin" class="flex-1 py-2 rounded-lg text-sm font-semibold bg-white shadow text-cocoa-900">Đăng nhập</button>
+          <button id="tabReg" class="flex-1 py-2 rounded-lg text-sm font-semibold text-cocoa-500">Đăng ký</button>
+        </div>
+        <form id="formLogin" onsubmit="doLogin(event)" class="space-y-4">
+          <input id="lAcc" class="w-full border border-cocoa-200 rounded-xl px-4 py-3 text-sm focus:border-brand-500" placeholder="Email hoặc số điện thoại">
+          <input id="lPass" type="password" class="w-full border border-cocoa-200 rounded-xl px-4 py-3 text-sm focus:border-brand-500" placeholder="Mật khẩu">
+          <button class="w-full py-3 rounded-xl font-bold bg-brand-600 text-white active:scale-95 transition">Đăng nhập</button>
+        </form>
+        <form id="formReg" onsubmit="doRegister(event)" class="space-y-4 hidden">
+          <p class="text-xs bg-brand-50 text-brand-700 border border-brand-200 rounded-lg px-3 py-2">Đăng ký ngay nhận <b>50.000đ</b> vốn trải nghiệm vào Ví Trải Nghiệm (dùng để góp vốn lô hàng, không rút trực tiếp).</p>
+          <input id="rName" class="w-full border border-cocoa-200 rounded-xl px-4 py-3 text-sm focus:border-brand-500" placeholder="Họ và tên">
+          <input id="rPhone" class="w-full border border-cocoa-200 rounded-xl px-4 py-3 text-sm focus:border-brand-500" placeholder="Số điện thoại" inputmode="tel">
+          <input id="rEmail" type="email" class="w-full border border-cocoa-200 rounded-xl px-4 py-3 text-sm focus:border-brand-500" placeholder="Email">
+          <input id="rRef" class="w-full border border-cocoa-200 rounded-xl px-4 py-3 text-sm focus:border-brand-500" placeholder="Mã giới thiệu (nếu có)">
+          <input id="rPass" type="password" class="w-full border border-cocoa-200 rounded-xl px-4 py-3 text-sm focus:border-brand-500" placeholder="Mật khẩu (tối thiểu 6 ký tự)">
+          <button class="w-full py-3 rounded-xl font-bold bg-brand-600 text-white active:scale-95 transition">Tạo tài khoản</button>
+        </form>
+      </div>
+      <p class="text-center text-brand-200/70 text-xs mt-6">© 2026 SweetCapital · Nhóm phân phối bánh kẹo nội bộ</p>
+    </div>
+  </div>`;
+  get('#tabLogin').onclick=()=>switchAuth(true);
+  get('#tabReg').onclick=()=>switchAuth(false);
+  const refParam=new URLSearchParams(location.search).get('ref');
+  if(refParam){ get('#rRef').value=refParam.toUpperCase(); switchAuth(false); }
+}
+function switchAuth(login){
+  const on='flex-1 py-2 rounded-lg text-sm font-semibold bg-white shadow text-cocoa-900';
+  const off='flex-1 py-2 rounded-lg text-sm font-semibold text-cocoa-500';
+  get('#tabLogin').className = login?on:off;
+  get('#tabReg').className = login?off:on;
+  get('#formLogin').classList.toggle('hidden', !login);
+  get('#formReg').classList.toggle('hidden', login);
+}
+
+/* ============ RENDER: APP SHELL ============ */
+const TABS=[
+  {id:'home', label:'Trang chủ', icon:'M3 11l9-8 9 8M5 10v10a1 1 0 001 1h4v-6h4v6h4a1 1 0 001-1V10'},
+  {id:'batches', label:'Lô đang chạy', icon:'M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4'},
+  {id:'profile', label:'Cá nhân', icon:'M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z'}
+];
+
+function render(){
+  if(view.name==='auth' || !me()) return renderAuth();
+  renderShell();
+}
+
+function renderShell(){
+  const u=me();
+  accrueInterest(u);
+  const content = view.name==='admin' ? renderAdmin() :
+    view.tab==='home' ? renderHome(u) :
+    view.tab==='batches' ? renderRunning(u) : renderProfile(u);
+  const isAdminUser = isAdmin();
+
+  get('#app').innerHTML=`
+  <div class="min-h-screen pb-24">
+    <div class="fixed inset-0 bg-cover bg-center opacity-[0.08] pointer-events-none" style="background-image:url('${BG_IMG}');filter:blur(14px);transform:scale(1.1)"></div>
+    <header class="relative bg-cocoa-900 text-white px-5 pt-5 pb-6 rounded-b-3xl">
+      <div class="flex items-center justify-between">
+        <div>
+          <p class="text-xs text-brand-200">Xin chào,</p>
+          <p class="font-bold text-lg leading-tight">${esc(u.name)}</p>
+        </div>
+        <div class="flex items-center gap-2">
+          ${isAdminUser?`<button onclick="go('admin')" class="bg-brand-600/90 border border-brand-400/40 rounded-full px-4 py-2 text-xs font-bold">Quản trị</button>`:''}
+          <button onclick="logout()" class="bg-white/10 border border-white/20 rounded-full px-4 py-2 text-xs font-semibold">Thoát</button>
+        </div>
+      </div>
+      ${view.name!=='admin'?`
+      <div class="mt-4 bg-white/10 backdrop-blur rounded-2xl p-4 border border-white/10">
+        <p class="text-xs text-brand-200">Tổng số dư khả dụng</p>
+        <p class="text-3xl font-extrabold mt-1">${fmt(totalAvailable(u))}</p>
+        <p class="text-[11px] text-brand-200/80 mt-1">Ví Trải Nghiệm + Vốn Đã Nạp</p>
+      </div>`:''}
+    </header>
+    <main class="relative px-4 -mt-3">${content}</main>
+
+    <nav class="tabbar fixed bottom-0 inset-x-0 bg-white border-t border-cocoa-100 flex z-40">
+      ${TABS.map(t=>`
+        <button onclick="go('app',{tab:'${t.id}'})" class="flex-1 py-2.5 flex flex-col items-center gap-0.5 ${view.name==='app'&&view.tab===t.id?'text-brand-600':'text-cocoa-400'}">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="${t.icon}"/></svg>
+          <span class="text-[10px] font-semibold">${t.label}</span>
+        </button>`).join('')}
+    </nav>
+  </div>`;
+}
+
+/* ============ TAB 1: TRANG CHỦ ============ */
+function renderHome(u){
+  const batches=db.batches.filter(b=>b.active);
+  return `
+  <div class="fade-in space-y-4 pb-6">
+    <div class="relative rounded-2xl overflow-hidden shadow-sm">
+      <img src="${HERO_IMG}" class="w-full h-28 object-cover" alt="Bánh kẹo" loading="lazy">
+      <div class="absolute inset-0 bg-gradient-to-r from-cocoa-900/90 to-cocoa-900/40 flex flex-col justify-center px-4">
+        <p class="text-white font-bold">Nhập chung vốn – chia ngọt mỗi ngày</p>
+        <p class="text-brand-200 text-xs mt-0.5">Lãi mỗi ngày tăng theo gói vốn, nhận thẳng về Ví Rút Tiền</p>
+      </div>
+    </div>
+    <div class="bg-white rounded-2xl p-4 shadow-sm border border-cocoa-100">
+      <div class="flex justify-between text-sm mb-1"><span class="text-cocoa-500">Ví Trải Nghiệm</span><b>${fmt(u.wallets.exp)}</b></div>
+      <div class="flex justify-between text-sm"><span class="text-cocoa-500">Vốn Đã Nạp</span><b>${fmt(u.wallets.capital)}</b></div>
+    </div>
+    <div class="grid grid-cols-2 gap-3">
+      <button onclick="openDeposit()" class="py-3 rounded-xl font-bold bg-brand-600 text-white active:scale-95 transition shadow">Nạp vốn</button>
+      <button onclick="openWithdraw()" class="py-3 rounded-xl font-bold bg-cocoa-800 text-white active:scale-95 transition shadow">Rút tiền</button>
+    </div>
+    <div>
+      <h2 class="font-bold text-lg mb-1">Lô bánh kẹo đang huy động</h2>
+      <p class="text-xs text-cocoa-500 mb-3">Khi tổng số dư đạt đủ mức vốn, bạn có thể kích hoạt lô hàng.</p>
+      <div class="space-y-3">
+        ${batches.map(b=>{
+          const ok = totalAvailable(u) >= b.capital;
+          return `
+          <div class="bg-white rounded-2xl shadow-sm border border-cocoa-100 overflow-hidden">
+            <div class="relative">
+              <img src="${b.img||BATCH_IMGS[0]}" class="w-full h-36 object-cover" alt="${esc(b.name)}" loading="lazy">
+              <span class="absolute top-2 right-2 text-xs font-bold bg-white/95 text-brand-700 px-2.5 py-1 rounded-full shadow">Lãi ${fmt(b.daily||10000)}/ngày</span>
+            </div>
+            <div class="p-4">
+            <h3 class="font-bold">${esc(b.name)}</h3>
+            <p class="text-xs text-cocoa-500 mt-0.5">${esc(b.desc)}</p>
+            <div class="flex gap-4 mt-3 text-sm">
+              <div><p class="text-xs text-cocoa-500">Vốn tham gia</p><p class="font-bold text-brand-600">${fmt(b.capital)}</p></div>
+              <div><p class="text-xs text-cocoa-500">Kỳ hạn</p><p class="font-bold">${b.days||120} ngày</p></div>
+              <div><p class="text-xs text-cocoa-500">Tổng lãi dự kiến</p><p class="font-bold text-emerald-600">${fmt((b.daily||10000)*(b.days||120))}</p></div>
+            </div>
+            <div class="mt-3">
+              <div class="h-2 bg-cocoa-100 rounded-full overflow-hidden">
+                <div class="h-full ${ok?'bg-emerald-500':'bg-brand-500'} rounded-full transition-all" style="width:${Math.min(100, totalAvailable(u)/b.capital*100)}%"></div>
+              </div>
+              ${ok
+                ? `<button onclick="activateBatch('${b.id}')" class="mt-3 w-full py-2.5 rounded-xl font-bold bg-brand-600 text-white active:scale-95 transition">Kích hoạt lô hàng</button>`
+                : `<p class="mt-2 text-xs text-cocoa-500">Cần thêm <b class="text-brand-600">${fmt(b.capital - totalAvailable(u))}</b> để kích hoạt</p>`}
+            </div>
+            </div>
+          </div>`;
+        }).join('') || `<p class="text-sm text-cocoa-500 text-center py-8">Chưa có lô hàng nào.</p>`}
+      </div>
+    </div>
+  </div>`;
+}
+
+/* ============ TAB 2: LÔ ĐANG CHẠY ============ */
+function renderRunning(u){
+  return `
+  <div class="fade-in space-y-3 pb-6">
+    <h2 class="font-bold text-lg">Lô đang chạy của bạn</h2>
+    ${u.joined.length===0 ? `<div class="bg-white rounded-2xl p-8 text-center border border-cocoa-100">
+        <p class="text-sm text-cocoa-500">Bạn chưa tham gia lô nào.</p>
+        <button onclick="go('app',{tab:'home'})" class="mt-3 text-sm font-bold text-brand-600">Xem lô đang huy động →</button>
+      </div>` :
+    u.joined.map((j,i)=>{
+      const b=db.batches.find(x=>x.id===j.batchId);
+      const totalDays=j.days||120, accrued=j.accruedDays||0, daily=j.daily||10000;
+      const done=j.status==='completed'||accrued>=totalDays;
+      const remain=Math.max(0,totalDays-accrued);
+      const pct=Math.min(100, accrued/totalDays*100);
+      return `
+      <div class="bg-white rounded-2xl p-4 shadow-sm border border-cocoa-100">
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-xs font-bold ${done?'bg-emerald-100 text-emerald-800':'bg-amber-100 text-amber-800'} px-2.5 py-1 rounded-full">${done?'Hoàn thành':'Đang phân phối'}</span>
+          <span class="text-xs text-cocoa-400">#${String(i+1).padStart(2,'0')}</span>
+        </div>
+        <h3 class="font-bold">${esc(b?b.name:'Lô bánh kẹo')}</h3>
+        <div class="grid grid-cols-2 gap-y-2 mt-3 text-sm">
+          <div><p class="text-xs text-cocoa-500">Vốn đã góp</p><p class="font-bold text-brand-600">${fmt(j.capital)}</p></div>
+          <div><p class="text-xs text-cocoa-500">Lãi đã nhận</p><p class="font-bold text-emerald-600">${fmt(accrued*daily)}</p></div>
+          <div><p class="text-xs text-cocoa-500">Ngày tham gia</p><p class="font-semibold">${new Date(j.joinedAt).toLocaleDateString('vi-VN')}</p></div>
+          <div><p class="text-xs text-cocoa-500">Lãi cộng hàng ngày</p><p class="font-semibold">${fmt(daily)}/ngày</p></div>
+        </div>
+        <div class="mt-3">
+          <div class="flex justify-between text-[11px] text-cocoa-500 mb-1">
+            <span>Ngày <b>${accrued}/${totalDays}</b></span>
+            <span class="font-bold ${done?'text-emerald-600':'text-brand-600'}">${done?'Đã hoàn thành':'Còn '+remain+' ngày'}</span>
+          </div>
+          <div class="h-2 bg-cocoa-100 rounded-full overflow-hidden">
+            <div class="h-full ${done?'bg-emerald-500':'bg-brand-500'} rounded-full transition-all" style="width:${pct}%"></div>
+          </div>
+        </div>
+      </div>`;
+    }).join('')}
+  </div>`;
+}
+
+function openInvite(){
+  const u=me();
+  const link=location.origin+location.pathname+'?ref='+u.refCode;
+  const friends=u.invited.length
+    ? `<div class="mt-3 space-y-2">${u.invited.map(f=>`
+        <div class="flex items-center justify-between bg-cocoa-50 rounded-xl px-3 py-2">
+          <span class="text-sm font-semibold">${esc(f.name)}</span>
+          <span class="text-[11px] text-cocoa-500">${dstr(f.at)}</span>
+        </div>`).join('')}</div>`
+    : '<p class="text-xs text-cocoa-500 mt-3">Chưa có bạn bè nào đăng ký qua mã của bạn.</p>';
+  openModal(`
+    <h3 class="text-lg font-bold mb-1">Mời bạn bè cùng tham gia</h3>
+    <p class="text-xs text-cocoa-500 mb-3">Bạn nhận <b class="text-emerald-600">50.000đ</b> vào Ví Rút Tiền và bạn của bạn nhận thêm <b class="text-emerald-600">20.000đ</b> tiền thưởng khi đăng ký bằng mã giới thiệu.</p>
+    <div class="flex items-center justify-between bg-cocoa-50 rounded-xl px-4 py-3 border border-cocoa-200 mb-2">
+      <span class="font-mono font-extrabold text-lg tracking-widest">${esc(u.refCode)}</span>
+      <button class="text-xs font-bold text-brand-600" onclick="copyText('${esc(u.refCode)}','Đã sao chép mã giới thiệu!')">Sao chép mã</button>
+    </div>
+    <div class="flex items-center justify-between bg-cocoa-50 rounded-xl px-4 py-3 border border-cocoa-200 mb-3">
+      <span class="text-xs text-cocoa-600 truncate mr-2">${esc(link)}</span>
+      <button class="text-xs font-bold text-brand-600 shrink-0" onclick="copyText('${esc(link)}','Đã sao chép liên kết mời!')">Sao chép liên kết</button>
+    </div>
+    <button class="w-full py-3 rounded-xl font-bold bg-brand-600 text-white mb-1" onclick="shareInvite()">Chia sẻ qua ứng dụng khác</button>
+    <p class="text-sm font-bold mt-3">Bạn bè đã mời (${u.invited.length})</p>
+    ${friends}`);
+}
+
+function shareInvite(){
+  const u=me();
+  const link=location.origin+location.pathname+'?ref='+u.refCode;
+  const text='Tham gia SweetCapital cùng mình nhé! Dùng mã giới thiệu '+u.refCode+' để nhận thêm 20.000đ tiền thưởng. '+link;
+  if(navigator.share){ navigator.share({title:'SweetCapital', text, url:link}).catch(()=>{}); }
+  else copyText(text, 'Đã sao chép nội dung mời!');
+}
+
+/* ============ TAB 3: CÁ NHÂN ============ */
+function walletCard(title, amount, color, note){
+  return `<div class="${color} rounded-2xl p-4 text-white shadow-sm">
+    <p class="text-xs opacity-80">${title}</p>
+    <p class="text-xl font-extrabold mt-1">${fmt(amount)}</p>
+    ${note?`<p class="text-[10px] opacity-70 mt-0.5">${note}</p>`:''}
+  </div>`;
+}
+
+function renderProfile(u){
+  const deposits=db.deposits.filter(d=>d.userId===u.id);
+  const withdrawals=db.withdrawals.filter(w=>w.userId===u.id);
+  const depBadge={pending:'bg-amber-100 text-amber-800',approved:'bg-emerald-100 text-emerald-800',rejected:'bg-red-100 text-red-700'};
+  const depText={pending:'Chờ duyệt',approved:'Thành công',rejected:'Từ chối'};
+  return `
+  <div class="fade-in space-y-4 pb-6">
+    <div class="grid grid-cols-1 gap-3">
+      ${walletCard('Ví Trải Nghiệm', u.wallets.exp, 'bg-brand-500', 'Chỉ dùng góp vốn lô hàng – không thể rút trực tiếp')}
+      <div class="grid grid-cols-2 gap-3">
+        ${walletCard('Vốn Đã Nạp', u.wallets.capital, 'bg-cocoa-700')}
+        ${walletCard('Ví Rút Tiền', u.wallets.withdraw, 'bg-emerald-700')}
+      </div>
+    </div>
+    <div class="grid grid-cols-2 gap-3">
+      <button onclick="openDeposit()" class="py-3.5 rounded-xl font-bold bg-brand-600 text-white active:scale-95 transition shadow">Nạp vốn</button>
+      <button onclick="openWithdraw()" class="py-3.5 rounded-xl font-bold bg-cocoa-800 text-white active:scale-95 transition shadow">Rút tiền</button>
+    </div>
+
+    ${isAdminUser?`<button onclick="go('admin')" class="w-full py-3 rounded-xl font-bold bg-cocoa-900 text-white">Vào trang quản trị</button>`:''}
+
+    <div class="bg-white rounded-2xl p-4 shadow-sm border border-cocoa-100">
+      <h3 class="font-bold mb-3">Lịch sử nạp vốn</h3>
+      ${deposits.length===0?'<p class="text-sm text-cocoa-400">Chưa có giao dịch nạp vốn.</p>':
+      `<div class="space-y-2">${deposits.map(d=>`
+        <div class="flex items-center justify-between bg-cocoa-50 rounded-xl px-3 py-2.5">
+          <div>
+            <p class="font-bold text-sm">${fmt(d.amount)}</p>
+            <p class="text-[11px] text-cocoa-500">${dstr(d.createdAt)}</p>
+          </div>
+          <span class="text-[11px] font-bold px-2.5 py-1 rounded-full ${depBadge[d.status]}">${depText[d.status]}</span>
+        </div>`).join('')}</div>`}
+    </div>
+
+    <div class="bg-white rounded-2xl p-4 shadow-sm border border-cocoa-100">
+      <h3 class="font-bold mb-3">Lịch sử rút tiền</h3>
+      ${withdrawals.length===0?'<p class="text-sm text-cocoa-400">Chưa có giao dịch rút tiền.</p>':
+      `<div class="space-y-2">${withdrawals.map(w=>`
+        <div class="flex items-center justify-between bg-cocoa-50 rounded-xl px-3 py-2.5">
+          <div>
+            <p class="font-bold text-sm">${fmt(w.amount)}</p>
+            <p class="text-[11px] text-cocoa-500">${esc(w.bank.bank)} · ${esc(w.bank.accNo)}</p>
+            <p class="text-[11px] text-cocoa-500">${dstr(w.createdAt)}</p>
+          </div>
+          <span class="text-[11px] font-bold px-2.5 py-1 rounded-full ${depBadge[w.status]}">${depText[w.status]}</span>
+        </div>`).join('')}</div>`}
+    </div>
+
+    <div class="grid grid-cols-2 gap-3">
+      <button onclick="openCheckin()" class="p-4 rounded-2xl text-left bg-gradient-to-br from-emerald-600 to-emerald-500 text-white shadow active:scale-[0.98] transition">
+        <svg class="w-6 h-6 mb-2" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+        <p class="font-bold text-sm">Điểm danh mỗi ngày</p>
+        <p class="text-[11px] opacity-90 mt-0.5">${u.lastCheckin===dayKey(Date.now())?'Đã điểm danh hôm nay':'Nhận 500đ - 3.000đ hôm nay'}</p>
+      </button>
+      <button onclick="openRedeem()" class="p-4 rounded-2xl text-left bg-gradient-to-br from-cocoa-700 to-cocoa-600 text-white shadow active:scale-[0.98] transition">
+        <svg class="w-6 h-6 mb-2" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 5v2m0 4v2m0 4v2M5 5a2 2 0 00-2 2v3a2 2 0 000 6v3a2 2 0 002 2h14a2 2 0 002-2v-3a2 2 0 000-6V7a2 2 0 00-2-2H5z"/></svg>
+        <p class="font-bold text-sm">Nhập code nhận thưởng</p>
+        <p class="text-[11px] opacity-90 mt-0.5">Dùng mã thưởng từ quản trị viên</p>
+      </button>
+    </div>
+
+    <div class="bg-gradient-to-r from-brand-600 to-brand-500 rounded-2xl p-4 text-white shadow cursor-pointer active:scale-[0.98] transition" onclick="openInvite()">
+      <div class="flex items-center justify-between gap-3">
+        <div>
+          <p class="font-bold">Mời bạn bè cùng tham gia</p>
+          <p class="text-xs opacity-90 mt-0.5">Nhận 50.000đ cho mỗi bạn bè đăng ký bằng mã của bạn</p>
+        </div>
+        <span class="shrink-0 text-xs font-bold bg-white/20 px-2.5 py-1.5 rounded-full">${u.invited.length} bạn bè</span>
+      </div>
+    </div>
+
+    <a href="${TELEGRAM_URL}" target="_blank" rel="noopener" class="flex items-center justify-between bg-gradient-to-r from-sky-600 to-sky-500 rounded-2xl p-4 text-white shadow active:scale-95 transition">
+      <div>
+        <p class="font-bold">Chăm sóc khách hàng</p>
+        <p class="text-xs opacity-90">Liên hệ ngay qua Telegram ${esc(TELEGRAM_ID)}</p>
+      </div>
+      <svg class="w-7 h-7" fill="currentColor" viewBox="0 0 24 24"><path d="M21.9 4.6l-3.1 14.7c-.2 1-.9 1.3-1.7.8l-4.8-3.5-2.3 2.2c-.3.3-.5.5-1 .5l.4-4.9L18.2 6c.4-.3-.1-.5-.6-.2L6.7 12.9l-4.7-1.5c-1-.3-1-1 .2-1.5L20.6 3.1c.8-.3 1.6.2 1.3 1.5z"/></svg>
+    </a>
+  </div>`;
+}
+
+/* ============ QUẢN TRỊ ============ */
+function adminNotifications(){
+  const items=db.notifications;
+  const icons={signup:'M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z',
+    deposit:'M12 4v12m0-12l-4 4m4-4l4 4M4 20h16',
+    withdraw:'M12 20V8m0 12l-4-4m4 4l4-4M4 4h16'};
+  const colors={signup:'bg-cocoa-100 text-cocoa-700',deposit:'bg-emerald-100 text-emerald-700',withdraw:'bg-amber-100 text-amber-700'};
+  return `<div class="space-y-3">
+    <div class="flex items-center justify-between">
+      <h3 class="font-bold text-sm">Thông báo (${items.length})</h3>
+      ${items.some(n=>!n.read)?`<button onclick="db.notifications.forEach(n=>n.read=true);me().notifSeenAt=Date.now();saveDb();render()" class="text-xs font-bold text-brand-600">Đánh dấu đã đọc tất cả</button>`:''}
+    </div>
+    ${items.length===0?'<p class="text-sm text-cocoa-500">Chưa có thông báo nào.</p>':
+    items.map(n=>`
+      <div class="bg-white rounded-2xl p-4 shadow-sm border ${n.read?'border-cocoa-100':'border-brand-300'} flex gap-3">
+        <div class="shrink-0 w-9 h-9 rounded-full ${colors[n.type]||colors.signup} flex items-center justify-center">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="${icons[n.type]||icons.signup}"/></svg>
+        </div>
+        <div class="min-w-0">
+          <p class="font-bold text-sm flex items-center gap-2">${esc(n.title)}${n.read?'':'<span class="w-2 h-2 rounded-full bg-brand-500 inline-block"></span>'}</p>
+          <p class="text-xs text-cocoa-600 mt-0.5">${esc(n.detail)}</p>
+          <p class="text-[11px] text-cocoa-400 mt-1">${dstr(n.at)}</p>
+        </div>
+      </div>`).join('')}
+  </div>`;
+}
+
+function renderAdmin(){
+  const unread=db.notifications.filter(n=>!n.read).length;
+  const AT=[
+    {id:'notifications',label:`Thông báo${unread?` (${unread})`:''}`},
+    {id:'partners',label:'Đối tác'},
+    {id:'batches',label:'Lô hàng'},
+    {id:'deposits',label:'Duyệt nạp'},
+    {id:'revenue',label:'Doanh thu'},
+    {id:'withdrawals',label:'Duyệt rút'},
+    {id:'codes',label:'Mã thưởng'},
+    {id:'bank',label:'Ngân hàng'}
+  ];
+  return `
+  <div class="fade-in pb-6">
+    <div class="flex items-center justify-between mb-3">
+      <h2 class="font-bold text-lg">Trang quản trị</h2>
+      <button onclick="go('app',{tab:'home'})" class="text-xs font-bold text-brand-600 bg-brand-50 px-3 py-1.5 rounded-full">← Về ứng dụng</button>
+    </div>
+    <div class="flex gap-2 overflow-x-auto no-scrollbar pb-1 mb-4">
+      ${AT.map(t=>`<button onclick="view.adminTab='${t.id}';render()" class="shrink-0 px-4 py-2 rounded-full text-xs font-bold ${view.adminTab===t.id?'bg-cocoa-900 text-white':'bg-white text-cocoa-600 border border-cocoa-200'}">${t.label()}</button>`).join('')}
+    </div>
+    ${view.adminTab==='notifications'?adminNotifications():
+      view.adminTab==='partners'?adminPartners():
+      view.adminTab==='batches'?adminBatches():
+      view.adminTab==='deposits'?adminDeposits():
+      view.adminTab==='revenue'?adminRevenue():
+      view.adminTab==='withdrawals'?adminWithdrawals():
+      view.adminTab==='codes'?adminRewardCodes():adminBank()}
+  </div>`;
+}
+
+function adminPartners(){
+  const partners=db.users.filter(u=>u.role!=='admin');
+  return `<div class="space-y-3">
+    ${partners.length===0?'<p class="text-sm text-cocoa-500">Chưa có đối tác nào.</p>':
+    partners.map(u=>`
+      <div class="bg-white rounded-2xl p-4 shadow-sm border border-cocoa-100">
+        <div class="flex items-center justify-between">
+          <div>
+            <p class="font-bold">${esc(u.name)}</p>
+            <p class="text-xs text-cocoa-500">${esc(u.phone)} · ${esc(u.email)}</p>
+          </div>
+          <span class="text-[11px] font-bold bg-cocoa-100 text-cocoa-700 px-2.5 py-1 rounded-full">${u.joined.length} lô</span>
+        </div>
+        <div class="grid grid-cols-3 gap-2 mt-3 text-center text-xs">
+          <div class="bg-brand-50 rounded-xl p-2"><p class="text-cocoa-500">Trải nghiệm</p><p class="font-bold text-brand-700">${fmt(u.wallets.exp)}</p></div>
+          <div class="bg-cocoa-50 rounded-xl p-2"><p class="text-cocoa-500">Vốn đã nạp</p><p class="font-bold text-cocoa-800">${fmt(u.wallets.capital)}</p></div>
+          <div class="bg-emerald-50 rounded-xl p-2"><p class="text-cocoa-500">Rút tiền</p><p class="font-bold text-emerald-700">${fmt(u.wallets.withdraw)}</p></div>
+        </div>
+      </div>`).join('')}
+  </div>`;
+}
+
+function adminBatches(){
+  return `<div class="space-y-4">
+    <form onsubmit="adminAddBatch(event)" class="bg-white rounded-2xl p-4 shadow-sm border border-cocoa-100 space-y-3">
+      <h3 class="font-bold text-sm">Thêm lô bánh kẹo</h3>
+      <input id="bName" class="w-full border border-cocoa-200 rounded-xl px-4 py-2.5 text-sm" placeholder="Tên lô hàng">
+      <div class="grid grid-cols-3 gap-2">
+        <input id="bCapital" type="number" class="border border-cocoa-200 rounded-xl px-3 py-2.5 text-sm" placeholder="Vốn (đ)">
+        <input id="bDaily" type="number" value="10000" class="border border-cocoa-200 rounded-xl px-3 py-2.5 text-sm" placeholder="Lãi/ngày (đ)">
+        <input id="bDays" type="number" value="120" class="border border-cocoa-200 rounded-xl px-3 py-2.5 text-sm" placeholder="Số ngày">
+      </div>
+      <input id="bDesc" class="w-full border border-cocoa-200 rounded-xl px-4 py-2.5 text-sm" placeholder="Mô tả ngắn">
+      <button class="w-full py-2.5 rounded-xl font-bold bg-brand-600 text-white text-sm">Thêm lô hàng</button>
+    </form>
+    ${db.batches.map(b=>`
+      <div class="bg-white rounded-2xl p-4 shadow-sm border border-cocoa-100 flex items-center justify-between gap-3">
+        <div>
+          <p class="font-bold text-sm">${esc(b.name)}</p>
+          <p class="text-xs text-cocoa-500">${fmt(b.capital)} · Lãi ${fmt(b.daily||10000)}/ngày · ${b.days||120} ngày</p>
+        </div>
+        <button onclick="adminDeleteBatch('${b.id}')" class="shrink-0 text-xs font-bold text-red-600 bg-red-50 px-3 py-2 rounded-xl">Xóa</button>
+      </div>`).join('')}
+  </div>`;
+}
+
+function adminDeposits(){
+  const pend=db.deposits.filter(d=>d.status==='pending');
+  const others=db.deposits.filter(d=>d.status!=='pending');
+  const badge={pending:'bg-amber-100 text-amber-800',approved:'bg-emerald-100 text-emerald-800',rejected:'bg-red-100 text-red-700'};
+  const text={pending:'Chờ duyệt',approved:'Đã duyệt',rejected:'Đã từ chối'};
+  const row=d=>{
+    const u=db.users.find(x=>x.id===d.userId)||{name:'?',phone:''};
+    return `<div class="bg-white rounded-2xl p-4 shadow-sm border border-cocoa-100">
+      <div class="flex items-center justify-between">
+        <div>
+          <p class="font-bold">${fmt(d.amount)} <span class="text-xs font-normal text-cocoa-500">- ${esc(u.name)} (${esc(u.phone)})</span></p>
+          <p class="text-[11px] text-cocoa-500">${dstr(d.createdAt)}</p>
+        </div>
+        <span class="text-[11px] font-bold px-2.5 py-1 rounded-full ${badge[d.status]}">${text[d.status]}</span>
+      </div>
+      ${d.receipt?`<img src="${d.receipt}" class="mt-3 w-full rounded-xl border border-cocoa-200" alt="Biên lai">`:''}
+      ${d.status==='pending'?`<div class="flex gap-2 mt-3">
+        <button onclick="adminApproveDeposit('${d.id}',false)" class="flex-1 py-2.5 rounded-xl font-bold text-sm bg-red-50 text-red-600">Từ chối</button>
+        <button onclick="adminApproveDeposit('${d.id}',true)" class="flex-1 py-2.5 rounded-xl font-bold text-sm bg-emerald-600 text-white">Duyệt nạp</button>
+      </div>`:''}
+    </div>`;
+  };
+  return `<div class="space-y-3">
+    <h3 class="font-bold text-sm">Chờ duyệt (${pend.length})</h3>
+    ${pend.map(row).join('') || '<p class="text-sm text-cocoa-500">Không có yêu cầu nào.</p>'}
+    ${others.length?`<h3 class="font-bold text-sm pt-2">Đã xử lý</h3>${others.map(row).join('')}`:''}
+  </div>`;
+}
+
+function adminRevenue(){
+  const partners=db.users.filter(u=>u.role!=='admin');
+  return `<form onsubmit="adminAddRevenue(event)" class="bg-white rounded-2xl p-4 shadow-sm border border-cocoa-100 space-y-3">
+    <h3 class="font-bold text-sm">Cộng doanh thu bán hàng vào Ví Rút Tiền</h3>
+    <select id="revUser" class="w-full border border-cocoa-200 rounded-xl px-4 py-2.5 text-sm bg-white">
+      ${partners.map(u=>`<option value="${u.id}">${esc(u.name)} - ${esc(u.phone)}</option>`).join('') || '<option>Chưa có đối tác</option>'}
+    </select>
+    <input id="revAmount" type="number" class="w-full border border-cocoa-200 rounded-xl px-4 py-2.5 text-sm" placeholder="Số doanh thu (đ)">
+    <input id="revNote" class="w-full border border-cocoa-200 rounded-xl px-4 py-2.5 text-sm" placeholder="Ghi chú (VD: Doanh thu lô tháng 12)">
+    <button class="w-full py-2.5 rounded-xl font-bold bg-emerald-600 text-white text-sm">Cộng doanh thu</button>
+  </form>`;
+}
+
+function adminWithdrawals(){
+  const pend=db.withdrawals.filter(w=>w.status==='pending');
+  const others=db.withdrawals.filter(w=>w.status!=='pending');
+  const badge={pending:'bg-amber-100 text-amber-800',approved:'bg-emerald-100 text-emerald-800',rejected:'bg-red-100 text-red-700'};
+  const text={pending:'Chờ duyệt',approved:'Đã duyệt',rejected:'Đã từ chối'};
+  const row=w=>{
+    const u=db.users.find(x=>x.id===w.userId)||{name:'?',phone:''};
+    return `<div class="bg-white rounded-2xl p-4 shadow-sm border border-cocoa-100">
+      <div class="flex items-center justify-between">
+        <div>
+          <p class="font-bold">${fmt(w.amount)} <span class="text-xs font-normal text-cocoa-500">- ${esc(u.name)} (${esc(u.phone)})</span></p>
+          <p class="text-xs text-cocoa-600 mt-0.5">${esc(w.bank.bank)} · STK: <b>${esc(w.bank.accNo)}</b></p>
+          <p class="text-xs text-cocoa-600">Chủ TK: <b>${esc(w.bank.accName)}</b></p>
+          <p class="text-[11px] text-cocoa-500 mt-0.5">${dstr(w.createdAt)}</p>
+        </div>
+        <span class="text-[11px] font-bold px-2.5 py-1 rounded-full ${badge[w.status]}">${text[w.status]}</span>
+      </div>
+      ${w.status==='pending'?`<button onclick="adminApproveWithdraw('${w.id}')" class="mt-3 w-full py-2.5 rounded-xl font-bold text-sm bg-cocoa-900 text-white">Quét VietQR & duyệt lệnh</button>`:''}
+    </div>`;
+  };
+  return `<div class="space-y-3">
+    <h3 class="font-bold text-sm">Chờ duyệt (${pend.length})</h3>
+    ${pend.map(row).join('') || '<p class="text-sm text-cocoa-500">Không có lệnh nào.</p>'}
+    ${others.length?`<h3 class="font-bold text-sm pt-2">Đã xử lý</h3>${others.map(row).join('')}`:''}
+  </div>`;
+}
+
+function adminRewardCodes(){
+  const codes=(db.rewardCodes||[]).slice().reverse();
+  return `<div class="space-y-4">
+    <form onsubmit="adminAddRewardCode(event)" class="bg-white rounded-2xl p-4 shadow-sm border border-cocoa-100 space-y-3">
+      <h3 class="font-bold text-sm">Tạo mã thưởng</h3>
+      <input id="rcCode" class="w-full border border-cocoa-200 rounded-xl px-4 py-2.5 text-sm font-mono uppercase" placeholder="Mã thưởng (VD: SWEET100)">
+      <div class="grid grid-cols-2 gap-2">
+        <input id="rcAmount" type="number" class="border border-cocoa-200 rounded-xl px-3 py-2.5 text-sm" placeholder="Số tiền (đ)">
+        <input id="rcMaxUses" type="number" value="10" class="border border-cocoa-200 rounded-xl px-3 py-2.5 text-sm" placeholder="Giới hạn lượt dùng">
+      </div>
+      <button class="w-full py-2.5 rounded-xl font-bold bg-brand-600 text-white text-sm">Tạo mã thưởng</button>
+    </form>
+    ${codes.length===0?'<p class="text-sm text-cocoa-500">Chưa có mã thưởng nào.</p>':
+    codes.map(c=>{
+      const u0=db.users.find(x=>x.id===c.createdBy)||{name:'?'};
+      return `<div class="bg-white rounded-2xl p-4 shadow-sm border border-cocoa-100">
+        <div class="flex items-center justify-between gap-2">
+          <div>
+            <p class="font-mono font-extrabold text-base tracking-widest">${esc(c.code)}</p>
+            <p class="text-xs text-cocoa-500 mt-0.5">${fmt(c.amount)} · Dùng ${c.usedBy.length}/${c.maxUses} lượt · Tạo bởi ${esc(u0.name)}</p>
+          </div>
+          <div class="flex items-center gap-2 shrink-0">
+            <button onclick="copyText('${esc(c.code)}','Đã sao chép mã!')" class="text-xs font-bold text-brand-600 bg-brand-50 px-3 py-2 rounded-xl">Sao chép</button>
+            <button onclick="adminDeleteRewardCode('${c.id}')" class="text-xs font-bold text-red-600 bg-red-50 px-3 py-2 rounded-xl">Xóa</button>
+          </div>
+        </div>
+        <div class="mt-2 h-1.5 bg-cocoa-100 rounded-full overflow-hidden">
+          <div class="h-full bg-emerald-500 rounded-full" style="width:${c.maxUses?Math.min(100,c.usedBy.length/c.maxUses*100):0}%"></div>
+        </div>
+      </div>`;
+    }).join('')}
+  </div>`;
+}
+
+function adminAddRewardCode(e){
+  e.preventDefault();
+  const code=get('#rcCode').value.trim().toUpperCase(), amount=Number(get('#rcAmount').value), maxUses=Number(get('#rcMaxUses').value)||1;
+  if(!code) return toast('Vui lòng nhập mã thưởng','err');
+  if(!amount||amount<=0) return toast('Nhập số tiền hợp lệ','err');
+  if(maxUses<1) return toast('Giới hạn lượt dùng tối thiểu 1','err');
+  if((db.rewardCodes||[]).some(c=>c.code===code)) return toast('Mã này đã tồn tại','err');
+  db.rewardCodes.push({id:uid(), code, amount, maxUses, usedCount:0, usedBy:[], createdBy:me().id, createdAt:Date.now()});
+  saveDb(); toast('Đã tạo mã thưởng.'); render();
+}
+
+function adminDeleteRewardCode(id){
+  openModal(`<h3 class="text-lg font-bold mb-3">Xóa mã thưởng?</h3>
+    <p class="text-sm text-cocoa-600 mb-4">Mã sẽ không thể sử dụng nữa. Số tiền đã nhận của đối tác không bị ảnh hưởng.</p>
+    <div class="flex gap-2">
+      <button class="flex-1 py-3 rounded-xl font-semibold bg-cocoa-100" onclick="closeModal()">Hủy</button>
+      <button class="flex-1 py-3 rounded-xl font-semibold bg-red-600 text-white" onclick="db.rewardCodes=db.rewardCodes.filter(c=>c.id!=='${id}');saveDb();closeModal();toast('Đã xóa mã thưởng.');render();">Xóa</button>
+    </div>`);
+}
+
+function adminBank(){
+  return `<form onsubmit="adminSaveBank(event)" class="bg-white rounded-2xl p-4 shadow-sm border border-cocoa-100 space-y-3">
+    <h3 class="font-bold text-sm">Tài khoản ngân hàng nhận vốn</h3>
+    <div>
+      <label class="text-xs text-cocoa-500">Bank ID (VD: MB)</label>
+      <input id="bankId" value="${esc(db.bank.bankId)}" class="w-full border border-cocoa-200 rounded-xl px-4 py-2.5 text-sm">
+    </div>
+    <div>
+      <label class="text-xs text-cocoa-500">Số tài khoản</label>
+      <input id="bankNo" value="${esc(db.bank.accountNo)}" class="w-full border border-cocoa-200 rounded-xl px-4 py-2.5 text-sm">
+    </div>
+    <div>
+      <label class="text-xs text-cocoa-500">Tên chủ tài khoản</label>
+      <input id="bankName" value="${esc(db.bank.accountName)}" class="w-full border border-cocoa-200 rounded-xl px-4 py-2.5 text-sm">
+    </div>
+    <button class="w-full py-2.5 rounded-xl font-bold bg-brand-600 text-white text-sm">Lưu thay đổi</button>
+  </form>`;
+}
+
+/* ============ KHỞI ĐỘNG ============ */
+loadDb();
+db.users.forEach(u=>accrueInterest(u,true));
+if(db.sessionId && !me()) db.sessionId=null;
+render();
+</script>
+</body>
+</html>
